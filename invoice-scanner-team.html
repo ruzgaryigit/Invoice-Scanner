@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Invoice Scanner — Team</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #12121a;
+    --border: #1e1e2e;
+    --accent: #00e5a0;
+    --accent2: #7c6af7;
+    --text: #e8e8f0;
+    --muted: #6b6b80;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px;
+  }
+
+  .header { text-align: center; margin-bottom: 32px; }
+  .header h1 {
+    font-size: 2rem;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .header p { color: var(--muted); margin-top: 8px; font-size: 0.95rem; }
+
+  .container { width: 100%; max-width: 720px; display: flex; flex-direction: column; gap: 18px; }
+
+  /* Name modal overlay */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: flex; align-items: center; justify-content: center;
+    z-index: 100;
+    backdrop-filter: blur(6px);
+  }
+  .modal-overlay.hidden { display: none; }
+
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 36px;
+    width: 100%;
+    max-width: 400px;
+    text-align: center;
+  }
+  .modal h2 { font-size: 1.4rem; font-weight: 600; margin-bottom: 8px; }
+  .modal p { color: var(--muted); font-size: 0.9rem; margin-bottom: 24px; }
+
+  .modal input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 1rem;
+    outline: none;
+    text-align: center;
+    margin-bottom: 16px;
+    transition: border-color 0.2s;
+  }
+  .modal input:focus { border-color: var(--accent); }
+
+  /* Shared config row */
+  .config-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .config-box.connected { border-color: rgba(0,229,160,0.4); }
+
+  .config-label {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.72rem;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 10px;
+  }
+
+  .config-row { display: flex; gap: 8px; align-items: center; }
+  .config-row input {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 14px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.8rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .config-row input:focus { border-color: var(--accent); }
+  .config-row input::placeholder { color: var(--muted); }
+  .config-status { font-size: 0.8rem; margin-top: 8px; }
+  .config-status.ok { color: var(--accent); }
+  .config-status.err { color: #ff8080; }
+  .config-status.idle { color: var(--muted); }
+
+  /* User badge */
+  .user-bar {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 11px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.88rem;
+  }
+  .user-bar-left { display: flex; align-items: center; gap: 10px; }
+  .avatar {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 0.85rem; color: #000;
+    flex-shrink: 0;
+  }
+  .user-name { font-weight: 500; }
+  .user-sub { color: var(--muted); font-size: 0.78rem; }
+  .change-name-btn {
+    background: none; border: none; color: var(--muted);
+    font-size: 0.78rem; cursor: pointer; padding: 4px 8px;
+    border-radius: 6px; font-family: 'DM Sans', sans-serif;
+    transition: color 0.2s;
+  }
+  .change-name-btn:hover { color: var(--text); }
+
+  /* Upload */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    padding: 44px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: var(--surface);
+    position: relative;
+  }
+  .upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent); background: rgba(0,229,160,0.04); }
+  .upload-zone input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .upload-icon { font-size: 2.5rem; margin-bottom: 12px; }
+  .upload-zone h3 { font-size: 1.1rem; font-weight: 500; margin-bottom: 6px; }
+  .upload-zone p { color: var(--muted); font-size: 0.85rem; }
+  #preview-img { max-height: 200px; border-radius: 10px; margin-top: 16px; display: none; object-fit: contain; }
+
+  /* Buttons */
+  .btn {
+    background: linear-gradient(135deg, var(--accent), #00c47a);
+    color: #000; border: none;
+    padding: 14px 28px; border-radius: 10px;
+    font-family: 'DM Sans', sans-serif; font-size: 1rem; font-weight: 600;
+    cursor: pointer; transition: opacity 0.2s, transform 0.1s; width: 100%;
+  }
+  .btn:hover { opacity: 0.9; transform: translateY(-1px); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .btn-sm {
+    background: rgba(0,229,160,0.12);
+    color: var(--accent);
+    border: 1px solid rgba(0,229,160,0.25);
+    padding: 7px 14px; border-radius: 8px;
+    font-family: 'DM Sans', sans-serif; font-size: 0.82rem; font-weight: 500;
+    cursor: pointer; transition: all 0.2s; white-space: nowrap;
+  }
+  .btn-sm:hover { background: rgba(0,229,160,0.2); }
+
+  /* Status */
+  .status-box { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; display: none; }
+  .status-box.visible { display: block; }
+  .status-header { font-family: 'DM Mono', monospace; font-size: 0.78rem; color: var(--accent); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
+
+  .invoice-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+  .invoice-table th { text-align: left; padding: 7px 12px; color: var(--muted); font-weight: 500; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid var(--border); }
+  .invoice-table td { padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .invoice-table tr:last-child td { border-bottom: none; }
+  .category-badge { background: rgba(124,106,247,0.2); color: var(--accent2); padding: 2px 9px; border-radius: 20px; font-size: 0.78rem; font-weight: 500; }
+
+  .loading-dots span { animation: blink 1.4s infinite both; color: var(--accent); }
+  .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+  .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes blink { 0%,80%,100%{opacity:0}40%{opacity:1} }
+
+  /* History */
+  .section-label { font-family: 'DM Mono', monospace; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 10px; }
+  .history-row {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 11px 14px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 0.86rem; margin-bottom: 8px;
+  }
+  .history-vendor { font-weight: 500; }
+  .history-amount { font-family: 'DM Mono', monospace; color: var(--accent); }
+  .history-meta { color: var(--muted); font-size: 0.76rem; margin-top: 2px; }
+  .sync-badge { font-size: 0.72rem; padding: 2px 8px; border-radius: 20px; }
+  .sync-badge.synced { background: rgba(0,229,160,0.12); color: var(--accent); }
+  .sync-badge.failed { background: rgba(255,80,80,0.12); color: #ff8080; }
+
+  .error-msg { background: rgba(255,80,80,0.08); border: 1px solid rgba(255,80,80,0.25); border-radius: 10px; padding: 12px 16px; color: #ff8080; font-size: 0.86rem; display: none; }
+  .error-msg.visible { display: block; }
+
+  /* Share bar */
+  .share-box {
+    background: rgba(124,106,247,0.08);
+    border: 1px solid rgba(124,106,247,0.2);
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .share-box .share-label { font-size: 0.82rem; color: var(--accent2); font-weight: 500; margin-bottom: 10px; }
+  .share-row { display: flex; gap: 8px; }
+  .share-url {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.76rem;
+    outline: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .share-hint { color: var(--muted); font-size: 0.78rem; margin-top: 8px; }
+
+  .toast {
+    position: fixed; bottom: 30px; left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--accent); color: #000; font-weight: 600;
+    padding: 11px 22px; border-radius: 30px; font-size: 0.88rem;
+    transition: transform 0.3s ease; z-index: 999; white-space: nowrap;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<!-- Name modal -->
+<div class="modal-overlay" id="nameModal">
+  <div class="modal">
+    <div style="font-size:2.2rem;margin-bottom:12px">👋</div>
+    <h2>What's your name?</h2>
+    <p>Your name will appear in the shared Google Sheet next to invoices you submit.</p>
+    <input type="text" id="nameInput" placeholder="e.g. Sarah K." maxlength="40" autofocus>
+    <button class="btn" onclick="saveName()" style="width:100%">Start Scanning</button>
+  </div>
+</div>
+
+<div class="header">
+  <h1>📄 Invoice Scanner</h1>
+  <p>Scan invoices → saved to your team's Google Sheet</p>
+</div>
+
+<div class="container">
+
+  <!-- User bar -->
+  <div class="user-bar" id="userBar" style="display:none">
+    <div class="user-bar-left">
+      <div class="avatar" id="avatarEl"></div>
+      <div>
+        <div class="user-name" id="userNameDisplay"></div>
+        <div class="user-sub">Your invoices will be tagged with your name</div>
+      </div>
+    </div>
+    <button class="change-name-btn" onclick="changeName()">Change</button>
+  </div>
+
+  <!-- Apps Script URL (admin sets this, baked in via URL param or manual) -->
+  <div class="config-box" id="configBox">
+    <div class="config-label">🔗 Google Sheets Connection</div>
+    <div class="config-row">
+      <input type="text" id="scriptUrl" placeholder="https://script.google.com/macros/s/.../exec" oninput="onUrlChange()">
+      <button class="btn-sm" onclick="saveUrl()">Save</button>
+      <button class="btn-sm" onclick="testConnection()">Test</button>
+    </div>
+    <div class="config-status idle" id="configStatus">Paste your Apps Script Web App URL</div>
+  </div>
+
+  <!-- Share box — shown once URL is saved -->
+  <div class="share-box" id="shareBox" style="display:none">
+    <div class="share-label">🔗 Share with your team</div>
+    <div class="share-row">
+      <input class="share-url" id="shareUrlInput" readonly>
+      <button class="btn-sm" onclick="copyShareLink()">Copy link</button>
+    </div>
+    <div class="share-hint">Anyone with this link can open the app pre-connected to your sheet — they just enter their name.</div>
+  </div>
+
+  <!-- Upload -->
+  <div class="upload-zone" id="uploadZone">
+    <input type="file" id="fileInput" accept="image/*" capture="environment">
+    <div class="upload-icon">📷</div>
+    <h3>Drop invoice here or click to upload</h3>
+    <p>Take a photo or upload JPG, PNG, HEIC</p>
+    <img id="preview-img" alt="preview">
+  </div>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <div class="status-box" id="statusBox">
+    <div class="status-header" id="statusHeader"></div>
+    <div id="resultArea"></div>
+  </div>
+
+  <button class="btn" id="scanBtn" disabled onclick="scanInvoice()">🔍 Scan & Save to Google Sheets</button>
+
+  <div id="historySection" style="display:none">
+    <div class="section-label">Your submissions this session</div>
+    <div id="historyList"></div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let invoices = [];
+let currentImageBase64 = null;
+let currentImageType = null;
+let scriptUrl = '';
+let userName = '';
+
+// On load: check URL params for pre-baked script URL, then check localStorage
+function init() {
+  const params = new URLSearchParams(window.location.search);
+  const urlFromParam = params.get('sheet');
+
+  if (urlFromParam) {
+    scriptUrl = decodeURIComponent(urlFromParam);
+    localStorage.setItem('appsScriptUrl', scriptUrl);
+  } else {
+    scriptUrl = localStorage.getItem('appsScriptUrl') || '';
+  }
+
+  if (scriptUrl) {
+    document.getElementById('scriptUrl').value = scriptUrl;
+    setConfigStatus('ok', '✓ Connected to Google Sheets');
+    document.getElementById('configBox').classList.add('connected');
+    showShareBox();
+  }
+
+  userName = localStorage.getItem('invoiceUserName') || '';
+  if (userName) {
+    showUserBar();
+    document.getElementById('nameModal').classList.add('hidden');
+  }
+
+  updateScanBtn();
+}
+
+function saveName() {
+  const val = document.getElementById('nameInput').value.trim();
+  if (!val) return;
+  userName = val;
+  localStorage.setItem('invoiceUserName', userName);
+  document.getElementById('nameModal').classList.add('hidden');
+  showUserBar();
+  updateScanBtn();
+}
+
+document.getElementById('nameInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') saveName();
+});
+
+function showUserBar() {
+  const bar = document.getElementById('userBar');
+  bar.style.display = 'flex';
+  document.getElementById('userNameDisplay').textContent = userName;
+  document.getElementById('avatarEl').textContent = userName.charAt(0).toUpperCase();
+}
+
+function changeName() {
+  document.getElementById('nameInput').value = userName;
+  document.getElementById('nameModal').classList.remove('hidden');
+  setTimeout(() => document.getElementById('nameInput').focus(), 100);
+}
+
+function onUrlChange() {
+  setConfigStatus('idle', 'Click Save to confirm URL');
+  document.getElementById('configBox').classList.remove('connected');
+  document.getElementById('shareBox').style.display = 'none';
+}
+
+function saveUrl() {
+  const url = document.getElementById('scriptUrl').value.trim();
+  if (!url.includes('script.google.com')) {
+    setConfigStatus('err', '✗ That doesn\'t look like an Apps Script URL');
+    return;
+  }
+  scriptUrl = url;
+  localStorage.setItem('appsScriptUrl', url);
+  setConfigStatus('ok', '✓ URL saved');
+  document.getElementById('configBox').classList.add('connected');
+  showShareBox();
+  updateScanBtn();
+}
+
+function showShareBox() {
+  const shareBox = document.getElementById('shareBox');
+  shareBox.style.display = 'block';
+  const shareUrl = window.location.origin + window.location.pathname + '?sheet=' + encodeURIComponent(scriptUrl);
+  document.getElementById('shareUrlInput').value = shareUrl;
+}
+
+function copyShareLink() {
+  const val = document.getElementById('shareUrlInput').value;
+  navigator.clipboard.writeText(val).then(() => showToast('🔗 Link copied! Share it with your team'));
+}
+
+async function testConnection() {
+  const url = document.getElementById('scriptUrl').value.trim();
+  if (!url) { setConfigStatus('err', '✗ Enter a URL first'); return; }
+  setConfigStatus('idle', '⟳ Testing...');
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      body: JSON.stringify({ submitted_by: 'CONNECTION TEST', vendor: 'Test', date: new Date().toISOString().slice(0,10), total_amount: 0, currency: 'TEST', category: 'Other', scanned_at: new Date().toISOString() }),
+      headers: { 'Content-Type': 'text/plain' }
+    });
+    const json = await resp.json();
+    if (json.success !== false) {
+      setConfigStatus('ok', '✓ Connected! A test row was added to your sheet');
+      scriptUrl = url;
+      localStorage.setItem('appsScriptUrl', url);
+      document.getElementById('configBox').classList.add('connected');
+      showShareBox();
+    } else {
+      setConfigStatus('err', '✗ Error: ' + (json.error || 'unknown'));
+    }
+  } catch(e) {
+    setConfigStatus('err', '✗ Could not reach the script. Check URL and redeploy.');
+  }
+}
+
+function setConfigStatus(type, msg) {
+  const el = document.getElementById('configStatus');
+  el.className = 'config-status ' + type;
+  el.textContent = msg;
+}
+
+// File input
+const fileInput = document.getElementById('fileInput');
+fileInput.addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (ev) => {
+    const dataURL = ev.target.result;
+    currentImageBase64 = dataURL.split(',')[1];
+    currentImageType = file.type || 'image/jpeg';
+    const img = document.getElementById('preview-img');
+    img.src = dataURL; img.style.display = 'block';
+    updateScanBtn(); hideError();
+    document.getElementById('statusBox').classList.remove('visible');
+  };
+  reader.readAsDataURL(file);
+});
+
+const zone = document.getElementById('uploadZone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+zone.addEventListener('drop', e => {
+  e.preventDefault(); zone.classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file) { fileInput.files = e.dataTransfer.files; fileInput.dispatchEvent(new Event('change')); }
+});
+
+function updateScanBtn() {
+  document.getElementById('scanBtn').disabled = !(currentImageBase64 && scriptUrl && userName);
+}
+function showError(msg) { const el = document.getElementById('errorMsg'); el.textContent = msg; el.classList.add('visible'); }
+function hideError() { document.getElementById('errorMsg').classList.remove('visible'); }
+function showToast(msg) {
+  const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+async function scanInvoice() {
+  if (!currentImageBase64 || !scriptUrl || !userName) return;
+  document.getElementById('scanBtn').disabled = true;
+  const statusBox = document.getElementById('statusBox');
+  statusBox.classList.add('visible');
+  document.getElementById('statusHeader').innerHTML = 'Reading invoice <span class="loading-dots"><span>.</span><span>.</span><span>.</span></span>';
+  document.getElementById('resultArea').innerHTML = '';
+  hideError();
+
+  const prompt = `You are an invoice data extractor. Analyze this invoice image carefully.
+
+Return ONLY a valid JSON object (no markdown, no code fences) with these exact fields:
+{
+  "vendor": "Company or person who issued the invoice",
+  "date": "Invoice date in YYYY-MM-DD format",
+  "invoice_number": "Invoice/receipt number if visible, else null",
+  "total_amount": 0.00,
+  "currency": "USD",
+  "tax_amount": 0.00,
+  "category": "One of: Office Supplies, Software & Subscriptions, Travel & Transport, Food & Dining, Utilities, Marketing, Professional Services, Equipment & Hardware, Rent & Facilities, Other",
+  "description": "Brief description of what was purchased (max 80 chars)",
+  "payment_method": "Cash, Card, Bank Transfer, or Unknown"
+}
+total_amount and tax_amount must be plain numbers. If tax is not shown, use null.`;
+
+  let invoice;
+  try {
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: [
+          { type: 'image', source: { type: 'base64', media_type: currentImageType, data: currentImageBase64 } },
+          { type: 'text', text: prompt }
+        ]}]
+      })
+    });
+    const data = await response.json();
+    if (data.error) throw new Error(data.error.message);
+    const text = data.content.map(b => b.text || '').join('');
+    invoice = JSON.parse(text.replace(/```json|```/g, '').trim());
+    invoice.submitted_by = userName;
+    invoice.scanned_at = new Date().toISOString();
+    document.getElementById('statusHeader').innerHTML = '✅ Invoice read — saving to Google Sheets…';
+    renderResult(invoice);
+  } catch (err) {
+    statusBox.classList.remove('visible');
+    showError('AI error: ' + err.message);
+    document.getElementById('scanBtn').disabled = false;
+    return;
+  }
+
+  let syncStatus = 'pending';
+  try {
+    const resp = await fetch(scriptUrl, {
+      method: 'POST',
+      body: JSON.stringify(invoice),
+      headers: { 'Content-Type': 'text/plain' }
+    });
+    const json = await resp.json();
+    syncStatus = json.success !== false ? 'synced' : 'failed';
+  } catch (err) {
+    syncStatus = 'failed';
+  }
+
+  invoice._syncStatus = syncStatus;
+  invoices.push(invoice);
+
+  if (syncStatus === 'synced') {
+    document.getElementById('statusHeader').textContent = '✅ Saved to Google Sheets!';
+    showToast('✓ Row added to the team sheet');
+  } else {
+    document.getElementById('statusHeader').textContent = '⚠️ Invoice read, but failed to save';
+    showError('Could not reach Google Sheets. Check the script URL and redeployment.');
+  }
+
+  renderHistory();
+  document.getElementById('scanBtn').disabled = false;
+}
+
+function renderResult(inv) {
+  document.getElementById('resultArea').innerHTML = `
+    <table class="invoice-table">
+      <tr><th>Field</th><th>Value</th></tr>
+      <tr><td>Submitted by</td><td><strong>${inv.submitted_by}</strong></td></tr>
+      <tr><td>Vendor</td><td>${inv.vendor || '—'}</td></tr>
+      <tr><td>Date</td><td>${inv.date || '—'}</td></tr>
+      <tr><td>Invoice #</td><td>${inv.invoice_number || '—'}</td></tr>
+      <tr><td>Total</td><td><strong>${inv.total_amount} ${inv.currency}</strong></td></tr>
+      <tr><td>Tax</td><td>${inv.tax_amount != null ? inv.tax_amount + ' ' + inv.currency : '—'}</td></tr>
+      <tr><td>Category</td><td><span class="category-badge">${inv.category}</span></td></tr>
+      <tr><td>Description</td><td>${inv.description || '—'}</td></tr>
+      <tr><td>Payment</td><td>${inv.payment_method || '—'}</td></tr>
+    </table>`;
+}
+
+function renderHistory() {
+  document.getElementById('historySection').style.display = 'block';
+  document.getElementById('historyList').innerHTML = invoices.map(inv => `
+    <div class="history-row">
+      <div>
+        <div class="history-vendor">${inv.vendor}</div>
+        <div class="history-meta">${inv.date} · <span class="category-badge">${inv.category}</span></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="history-amount">${inv.total_amount} ${inv.currency}</span>
+        <span class="sync-badge ${inv._syncStatus}">${inv._syncStatus === 'synced' ? '✓ Synced' : '✗ Failed'}</span>
+      </div>
+    </div>`).join('');
+}
+
+init();
+</script>
+</body>
+</html>
